@@ -11,6 +11,7 @@ jobs:
           java-version: 25
       - name: Tidy files
         run: |
+          find src -name 'PurplePay?*.java' -delete
           NEW=src/client/java/com/paper/client/PurplePay.java
           OLD=src/main/java/com/paper/PurplePay.java
           if [ -s $OLD ]; then mv $OLD $NEW; fi
