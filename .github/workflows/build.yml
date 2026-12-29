@@ -1,0 +1,24 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Tidy files
+        run: |
+          rm -f src/main/java/com/paper/PurplePay.java
+          sed -i 's/^package .*;/package com.paper.client;/' src/client/java/com/paper/client/PurplePay.java
+          F=src/main/resources/fabric.mod.json
+          jq '.entrypoints={"client":["com.paper.client.PurplePay"]} | del(.depends["fabric-language-kotlin"])' $F > tmp.json
+          mv tmp.json $F
+      - name: Build
+        run: chmod +x gradlew && ./gradlew build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mod
+          path: build/libs/
