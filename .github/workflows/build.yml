@@ -11,11 +11,11 @@ jobs:
           java-version: 25
       - name: Tidy files
         run: |
+          DIR=src/client/java/com/paper/client
+          rm -f src/main/java/com/paper/PurplePay.java
           find src -name 'PurplePay?*.java' -delete
-          NEW=src/client/java/com/paper/client/PurplePay.java
-          OLD=src/main/java/com/paper/PurplePay.java
-          if [ -s $OLD ]; then mv $OLD $NEW; fi
-          sed -i 's/^package .*;/package com.paper.client;/' $NEW
+          if [ -f $DIR/NEWEST-UPDATE.java ]; then mv -f $DIR/NEWEST-UPDATE.java $DIR/PurplePay.java; fi
+          sed -i 's/^package .*;/package com.paper.client;/' $DIR/PurplePay.java
           F=src/main/resources/fabric.mod.json
           jq '.entrypoints={"client":["com.paper.client.PurplePay"]} | del(.depends["fabric-language-kotlin"])' $F > tmp.json
           mv tmp.json $F
