@@ -83,6 +83,7 @@ public class PurplePay implements ClientModInitializer {
             if (sent.matches()) {
                 newDayCheck();
                 put("profit", number("profit") - money(sent));
+                remember("Paid " + sent.group(1), -money(sent));
                 return true;
             }
             Matcher m = PAYMENT.matcher(text);
@@ -91,6 +92,7 @@ public class PurplePay implements ClientModInitializer {
             double amount = money(m);
             newDayCheck();
             put("profit", number("profit") + amount);
+            remember("From " + m.group(1), amount);
             if (amount >= get("big")) show(m.group(1) + " paid you $" + m.group(2) + m.group(3));
             return amount >= get("min"); // false hides it from chat
         });
@@ -132,21 +134,22 @@ public class PurplePay implements ClientModInitializer {
     // ---------- Menu ----------
     private static final int[] MONEY = {0, 100, 500, 1_000, 5_000, 10_000, 50_000, 100_000,
             500_000, 1_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 1_000_000_000};
-    private static final String[] TABS = {"Payments", "Popup", "Menu"};
+    private static final String[] TABS = {"Payments", "Popup", "Menu", "Home"};
     // Each row: setting, label, lowest, highest
     private static final Object[][][] ROWS = {
             {{"min", "Hide payments below", 0, 0}, {"big", "Popup for payments from", 0, 0}},
             {{"size", "Popup size %", 50, 300}, {"seconds", "Seconds on screen", 1, 30},
              {"x", "Position across %", 0, 100}, {"y", "Position down %", 0, 100}},
-            {{"menu", "Menu size %", 60, 160}, {"opacity", "Solidness %", 10, 100}, {"sound", "Sounds (0 off, 1 on)", 0, 1}}};
+            {{"menu", "Menu size %", 60, 160}, {"opacity", "Solidness %", 10, 100}, {"sound", "Sounds", 0, 1}, {"theme", "Theme", 0, 3}},
+            {}};
 
     private class Menu extends Screen {
         private static final int W = 260, H = 190;
-        private int tab = 0;
+        private int tab = 3;
         private Object[] dragging;
         private float scale = 1, left, top;
         private final long opened = System.currentTimeMillis();
-        private float tabSlide = 0;
+        private float tabSlide = 3;
         private long lastDraw = System.currentTimeMillis();
 
         Menu() {
@@ -176,8 +179,13 @@ public class PurplePay implements ClientModInitializer {
             g.pose().pushMatrix();
             g.pose().translate(left, top + (1 - fade) * 10);
             g.pose().scale(scale, scale);
-            panel(g, 0, 0, W, H, (alpha << 24) | 0x2A0852);
-            g.drawString(font, "PurplePay", 12, 10, 0xFFC9A0FF, true);
+            for (int i = 4; i > 0; i--) {
+                panel(g, -i, -i + 2, W + i * 2, H + i * 2, (int) (16 * fade) << 24);
+            }
+            panel(g, 0, 0, W, H, (alpha << 24) | 0x1E0640);
+            edge(g, 0, 0, W, H, ((int) (200 * fade) << 24) | 0xA855F7);
+            g.fill(12, 22, W - 12, 23, 0x44C084FC);
+            g.drawString(font, "PurplePay", 12, 10, tint(0xFFC9A0FF), true);
 
             long now = System.currentTimeMillis();
             tabSlide += (tab - tabSlide) * (float) (1 - Math.exp(-(now - lastDraw) / 70.0));
@@ -186,25 +194,52 @@ public class PurplePay implements ClientModInitializer {
             g.drawString(font, today, W - 12 - font.width(today), 10, 0xFF7CFFB0, true);
 
             for (int i = 0; i < TABS.length; i++) {
-                int x = 10 + i * 82;
-                panel(g, x, 26, 76, 18, 0x663B0A75);
-                g.drawCenteredString(font, TABS[i], x + 38, 31, 0xFFFFFFFF);
+                int x = 10 + i * 61;
+                panel(g, x, 26, 57, 18, 0x663B0A75);
+                g.drawCenteredString(font, TABS[i], x + 28, 31, 0xFFFFFFFF);
             }
 
             // Highlight glides between tabs
-            panel(g, 10 + Math.round(tabSlide * 82), 42, 76, 2, 0xFFC084FC);
+            panel(g, 10 + Math.round(tabSlide * 61), 42, 57, 2, 0xFFC084FC);
 
             Object[][] rows = ROWS[tab];
             for (int i = 0; i < rows.length; i++) {
                 String key = (String) rows[i][0];
                 int y = 52 + i * 27;
+                panel(g, 7, y - 3, W - 14, 26, 0x33000000);
                 g.drawString(font, (String) rows[i][1], 12, y, 0xFFFFFFFF, false);
-                String value = tab == 0 ? "$" + String.format("%,d", get(key)) : String.valueOf(get(key));
-                g.drawString(font, value, W - 12 - font.width(value), y, 0xFFC9A0FF, false);
-                int knob = 12 + (int) (fraction(rows[i]) * (W - 24));
-                g.fill(12, y + 14, W - 12, y + 17, 0x66FFFFFF);
-                g.fill(12, y + 14, knob, y + 17, 0xFFA855F7);
-                panel(g, knob - 3, y + 11, 7, 9, 0xFFFFFFFF);
+                String value = tab == 0 ? "$" + String.format("%,d", get(key))
+                        : key.equals("theme") ? THEMES[get(key)]
+                        : key.equals("sound") ? (get(key) == 1 ? "On" : "Off") : String.valueOf(get(key));
+                g.drawString(font, value, W - 12 - font.width(value), y, tint(0xFFC9A0FF), false);
+                if (key.equals("sound")) {
+                    boolean on = get(key) == 1;
+                    panel(g, 12, y + 10, 30, 12, on ? 0xFFA855F7 : 0x55FFFFFF);
+                    panel(g, on ? 31 : 13, y + 11, 10, 10, 0xFFFFFFFF);
+                } else {
+                    int knob = 14 + (int) (fraction(rows[i]) * (W - 28));
+                    panel(g, 12, y + 13, W - 24, 4, 0x44FFFFFF);
+                    panel(g, 12, y + 13, Math.max(4, knob - 12), 4, 0xFFA855F7);
+                    panel(g, knob - 6, y + 9, 12, 12, 0x55C084FC);
+                    panel(g, knob - 4, y + 11, 8, 8, 0xFFFFFFFF);
+                }
+            }
+
+            if (tab == 3) {
+                panel(g, 7, 49, 120, 30, 0x33000000);
+                panel(g, 133, 49, 120, 30, 0x33000000);
+                g.drawString(font, "Today's profit", 13, 53, tint(0xFFC9A0FF), false);
+                g.drawString(font, shortMoney(number("profit")), 13, 66,
+                        number("profit") < 0 ? 0xFFFF6B8A : 0xFF7CFFB0, true);
+                g.drawString(font, "Win streak", 139, 53, tint(0xFFC9A0FF), false);
+                g.drawString(font, String.valueOf((int) number("streak")), 139, 66, 0xFFFFD36B, true);
+                panel(g, 7, 83, W - 14, 76, 0x33000000);
+                g.drawString(font, "Recent payments", 13, 87, tint(0xFFC9A0FF), false);
+                String history = settings.getProperty("history", "");
+                String[] items = history.isEmpty() ? new String[]{"Nothing yet"} : history.split(";");
+                for (int i = 0; i < items.length; i++) {
+                    g.drawString(font, items[i], 13, 98 + i * 10, 0xFFFFFFFF, false);
+                }
             }
 
             panel(g, 90, H - 26, 80, 18, 0xDD7B2FD6);
@@ -241,7 +276,7 @@ public class PurplePay implements ClientModInitializer {
             double x = (event.x() - left) / scale, y = (event.y() - top) / scale;
             if (y >= 26 && y < 44) {
                 for (int i = 0; i < TABS.length; i++) {
-                    if (x >= 10 + i * 82 && x < 86 + i * 82) {
+                    if (x >= 10 + i * 61 && x < 67 + i * 61) {
                         tab = i;
                         sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.6f);
                     }
@@ -250,8 +285,13 @@ public class PurplePay implements ClientModInitializer {
             for (int i = 0; i < ROWS[tab].length; i++) {
                 int rowY = 52 + i * 27;
                 if (x >= 8 && x <= W - 8 && y >= rowY + 9 && y <= rowY + 22) {
-                    dragging = ROWS[tab][i];
-                    slide(event.x());
+                    if (ROWS[tab][i][0].equals("sound")) {
+                        put("sound", get("sound") == 1 ? 0 : 1);
+                        sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.4f);
+                    } else {
+                        dragging = ROWS[tab][i];
+                        slide(event.x());
+                    }
                 }
             }
             if (x >= 90 && x < 170 && y >= H - 26 && y < H - 8) show("Steve paid you $5M");
@@ -272,12 +312,59 @@ public class PurplePay implements ClientModInitializer {
         }
     }
 
-    private static void panel(GuiGraphics g, int x, int y, int w, int h, int color) {
-        g.fill(x + 2, y, x + w - 2, y + 1, color);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, color);
-        g.fill(x, y + 2, x + w, y + h - 2, color);
-        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, color);
-        g.fill(x + 2, y + h - 1, x + w - 2, y + h, color);
+    // Rounded shapes are drawn at double detail so the corners look smooth
+    private void panel(GuiGraphics g, int x, int y, int w, int h, int color) {
+        rounded(g, x, y, w, h, color, false);
+    }
+
+    private void edge(GuiGraphics g, int x, int y, int w, int h, int color) {
+        rounded(g, x, y, w, h, color, true);
+    }
+
+    private void rounded(GuiGraphics g, int x, int y, int w, int h, int color, boolean outline) {
+        color = tint(color);
+        int W = w * 2, H = h * 2;
+        int r = Math.min(14, Math.min(W, H) / 2);
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(0.5f, 0.5f);
+        for (int row = 0; row < H; row++) {
+            int fromEnd = Math.min(row, H - 1 - row);
+            int inset = 0;
+            if (fromEnd < r) {
+                double d = r - fromEnd - 0.5;
+                inset = (int) Math.round(r - Math.sqrt(r * r - d * d));
+            }
+            if (!outline || fromEnd == 0) {
+                g.fill(inset, row, W - inset, row + 1, color);
+            } else {
+                int thick = fromEnd < r / 2 ? 3 : 1;
+                g.fill(inset, row, inset + thick, row + 1, color);
+                g.fill(W - inset - thick, row, W - inset, row + 1, color);
+            }
+        }
+        g.pose().popMatrix();
+    }
+
+    private static final String[] THEMES = {"Royal Purple", "Midnight", "Neon", "Minimal Dark"};
+
+    private int tint(int color) {
+        int theme = get("theme");
+        if (theme == 0) return color;
+        float[] hsb = java.awt.Color.RGBtoHSB((color >> 16) & 255, (color >> 8) & 255, color & 255, null);
+        if (theme == 1) hsb[0] -= 0.13f;
+        if (theme == 2) hsb[0] += 0.11f;
+        if (theme == 3) hsb[1] *= 0.15f;
+        return (color & 0xFF000000) | (java.awt.Color.HSBtoRGB(hsb[0], hsb[1], hsb[2]) & 0xFFFFFF);
+    }
+
+    private void remember(String who, double amount) {
+        String old = settings.getProperty("history", "");
+        String all = who + "  " + shortMoney(amount) + (old.isEmpty() ? "" : ";" + old);
+        String[] items = all.split(";");
+        settings.setProperty("history", String.join(";",
+                java.util.Arrays.copyOf(items, Math.min(items.length, 6))));
+        save();
     }
 
     private static KeyMapping key(String name, int code) {
@@ -350,6 +437,7 @@ public class PurplePay implements ClientModInitializer {
         int y = 4 + Math.round((float) Math.sin(bump * Math.PI) * 4);
 
         panel(g, x, y, w, 18, ((int) (255 * get("opacity") / 100f) << 24) | 0x3B0A75);
+        edge(g, x, y, w, 18, 0xCCA855F7);
         // Little gem icon that gently pulses
         int glow = 180 + (int) (60 * Math.sin(now / 400.0));
         int gem = 0xFF000000 | (glow << 16) | (0x70 << 8) | 0xFF;
@@ -386,7 +474,7 @@ public class PurplePay implements ClientModInitializer {
 
         int alpha = (int) (255 * ease * get("opacity") / 100f);
         int textAlpha = (int) (255 * ease) << 24;
-        int bg = (alpha << 24) | 0x3B0A75;
+        int bg = tint((alpha << 24) | 0x3B0A75);
 
         g.pose().pushMatrix();
         g.pose().translate(x, y);
@@ -397,7 +485,7 @@ public class PurplePay implements ClientModInitializer {
         g.fill(0, 2, w, h - 2, bg);
         g.fill(1, h - 2, w - 1, h - 1, bg);
         g.fill(2, h - 1, w - 2, h, bg);
-        g.drawString(font, "PAYMENT", 12, 8, textAlpha | 0xC9A0FF, false);
+        g.drawString(font, "PAYMENT", 12, 8, tint(textAlpha | 0xC9A0FF), false);
         g.drawString(font, popupText, 12, 21, textAlpha | 0xFFFFFF, true);
         // Countdown line
         g.fill(4, h - 3, 4 + (int) ((w - 8) * (1f - age / (float) life)), h - 2, textAlpha | 0xC084FC);
@@ -425,10 +513,11 @@ public class PurplePay implements ClientModInitializer {
             case "x" -> 98;
             case "menu" -> 100;
             case "sound" -> 1;
+            case "theme" -> 0;
             default -> 10;
         };
         try {
-            return Integer.parseInt(settings.getProperty(key, String.valueOf(fallback)));
+            return (int) Double.parseDouble(settings.getProperty(key, String.valueOf(fallback)));
         } catch (NumberFormatException e) {
             return fallback;
         }
