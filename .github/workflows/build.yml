@@ -19,7 +19,16 @@ jobs:
           jq '.entrypoints={"client":["com.paper.client.PurplePay"]} | del(.depends["fabric-language-kotlin"])' $F > tmp.json
           mv tmp.json $F
       - name: Build
-        run: chmod +x gradlew && ./gradlew build
+        run: |
+          chmod +x gradlew
+          if ! ./gradlew build > log.txt 2>&1; then
+            cat log.txt
+            MSG=$(grep -A4 -E 'error:|What went wrong|^e:' log.txt | head -n 40)
+            MSG=${MSG//'%'/'%25'}
+            MSG=${MSG//$'\n'/'%0A'}
+            echo "::error::$MSG"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: mod
